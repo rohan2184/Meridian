@@ -6,12 +6,24 @@
 
 Only the reference configuration has hardware evidence. Other models and firmware are unverified. Leave the broker unelevated for exploration. Hardware controls can change persistent settings. See the [Stage 9 review](docs/STAGE9.md) before testing.
 
+## Desktop dashboard
+
+![Meridian Overview with simulated device readings](docs/design/Overview.png)
+
+The native Avalonia sidebar opens Overview, Power, Battery, [Sensors](docs/design/Sensors.png) and [Settings](docs/design/Paper.png). Screenshots use simulated readings. Hardware availability varies.
+
+Choose Studio (dark), Paper (light) or [Compact](docs/design/Compact.png) for denser cards and rows. Theme, compact spacing and Fahrenheit are independent. Settings save immediately to `%LOCALAPPDATA%\Meridian\appearance.json`. Presets leave temperature units and hardware settings unchanged.
+
+Sensors shows 13 readings with source, current value, minimum, maximum and independently scaled trends over the last minute. A dash means unavailable. History stays in memory and clears on disconnection. The table scrolls horizontally on narrow screens.
+
 ## What works today
 
 - Inspect hardware capabilities and available sensor data.
 - Read power and battery state through a local named-pipe broker.
 - On the reference laptop, switch between Quiet and Balance and toggle conservation with read-back.
 - Inspect WMI event counts. Only thermal events were observed in the latest trial.
+
+Stage 10 restricts both write commands to the reference manufacturer, product and BIOS. The broker can still deny changes when a fresh hardware reading is unavailable or unrecognized. See the [security review and validation limits](docs/STAGE10.md). Use matching Desktop and Service builds.
 
 ## Run from source
 

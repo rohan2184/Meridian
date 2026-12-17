@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="12.2.1" />
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
@@ -17,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\OpenLaptopControl.Core\OpenLaptopControl.Core.csproj" />
     <ProjectReference Include="..\OpenLaptopControl.Hardware\OpenLaptopControl.Hardware.csproj" />
+    <ProjectReference Include="..\OpenLaptopControl.Desktop\OpenLaptopControl.Desktop.csproj" />
     <ProjectReference Include="..\OpenLaptopControl.Service\OpenLaptopControl.Service.csproj" />
   </ItemGroup>
 

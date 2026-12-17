@@ -132,7 +132,7 @@ public sealed class BatteryConservationWriteServiceTests
     public async Task SetConservationModeAsync_MissingArgument_ReturnsRejectedInvalidArgument_WithoutReadOrWrite()
     {
         var driver = new FakeConservationDriver();
-        var sut = new BatteryConservationWriteService(driver, () => true, TimeSpan.Zero);
+        var sut = new BatteryConservationWriteService(TestHardware.Supported(), driver, () => true, TimeSpan.Zero);
 
         var result = await sut.SetConservationModeAsync(null);
 
@@ -146,7 +146,7 @@ public sealed class BatteryConservationWriteServiceTests
     public async Task SetConservationModeAsync_NotElevated_ReturnsRequiresAdmin_WithoutReadOrWrite()
     {
         var driver = new FakeConservationDriver();
-        var sut = new BatteryConservationWriteService(driver, () => false, TimeSpan.Zero);
+        var sut = new BatteryConservationWriteService(TestHardware.Supported(), driver, () => false, TimeSpan.Zero);
 
         var result = await sut.SetConservationModeAsync(false);
 
@@ -162,7 +162,7 @@ public sealed class BatteryConservationWriteServiceTests
     {
         var driver = new FakeConservationDriver();
         driver.ReadQueue.Enqueue(new EnergyDrvReading(CapabilityStatus.Error, null, "CreateFile failed"));
-        var sut = new BatteryConservationWriteService(driver, () => true, TimeSpan.Zero);
+        var sut = new BatteryConservationWriteService(TestHardware.Supported(), driver, () => true, TimeSpan.Zero);
 
         var result = await sut.SetConservationModeAsync(false);
 
@@ -174,6 +174,8 @@ public sealed class BatteryConservationWriteServiceTests
     }
 
     [Theory]
+    [InlineData(0x00860002u)] // Previously simulated Normal word, never observed in the device trial.
+    [InlineData(0xFFFFFFFFu)]
     [InlineData(0x00000000u)] // raw zero
     [InlineData(0x00860004u)] // bit 0x04 (Rapid Charge) set
     [InlineData(0x00860024u)] // both Conservation (0x20) and Rapid Charge (0x04) set
@@ -181,7 +183,7 @@ public sealed class BatteryConservationWriteServiceTests
     {
         var driver = new FakeConservationDriver();
         driver.ReadQueue.Enqueue(MakeSupportedReading(rawUint));
-        var sut = new BatteryConservationWriteService(driver, () => true, TimeSpan.Zero);
+        var sut = new BatteryConservationWriteService(TestHardware.Supported(), driver, () => true, TimeSpan.Zero);
 
         var result = await sut.SetConservationModeAsync(false);
 
@@ -195,12 +197,12 @@ public sealed class BatteryConservationWriteServiceTests
 
     [Theory]
     [InlineData(0x00860022u, true)]
-    [InlineData(0x00860002u, false)]
+    [InlineData(0x00860200u, false)]
     public async Task SetConservationModeAsync_AlreadyInRequestedState_ReturnsNoChange_WithoutWrite(uint rawUint, bool requested)
     {
         var driver = new FakeConservationDriver();
         driver.ReadQueue.Enqueue(MakeSupportedReading(rawUint));
-        var sut = new BatteryConservationWriteService(driver, () => true, TimeSpan.Zero);
+        var sut = new BatteryConservationWriteService(TestHardware.Supported(), driver, () => true, TimeSpan.Zero);
 
         var result = await sut.SetConservationModeAsync(requested);
 
@@ -225,14 +227,14 @@ public sealed class BatteryConservationWriteServiceTests
         var reads = new Queue<EnergyDrvReading>(new[]
         {
             MakeSupportedReading(0x00860022u), // pre-read for OFF (Conservation ON)
-            MakeSupportedReading(0x00860002u), // post-read for OFF (Conservation OFF)
-            MakeSupportedReading(0x00860002u), // pre-read for ON (Conservation OFF)
+            MakeSupportedReading(0x00860200u), // post-read for OFF (Conservation OFF)
+            MakeSupportedReading(0x00860200u), // pre-read for ON (Conservation OFF)
             MakeSupportedReading(0x00860022u)  // post-read for ON (Conservation ON)
         });
 
         var wrapper = new DelegatingDriver(reads, innerDriver);
         var timeProvider = new FakeTimeProvider();
-        var sut = new BatteryConservationWriteService(wrapper, () => true, TimeSpan.Zero, timeProvider);
+        var sut = new BatteryConservationWriteService(TestHardware.Supported(), wrapper, () => true, TimeSpan.Zero, timeProvider);
 
         var offResult = await sut.SetConservationModeAsync(false);
         Assert.True(offResult.Success);
@@ -241,7 +243,7 @@ public sealed class BatteryConservationWriteServiceTests
         Assert.Equal(false, offResult.RequestedEnabled);
         Assert.Equal(false, offResult.ObservedEnabled);
         Assert.Equal(0x00860022u, offResult.PreviousRawUint);
-        Assert.Equal(0x00860002u, offResult.ObservedRawUint);
+        Assert.Equal(0x00860200u, offResult.ObservedRawUint);
 
         timeProvider.Advance(TimeSpan.FromSeconds(2));
 
@@ -251,7 +253,7 @@ public sealed class BatteryConservationWriteServiceTests
         Assert.Equal(false, onResult.PreviousEnabled);
         Assert.Equal(true, onResult.RequestedEnabled);
         Assert.Equal(true, onResult.ObservedEnabled);
-        Assert.Equal(0x00860002u, onResult.PreviousRawUint);
+        Assert.Equal(0x00860200u, onResult.PreviousRawUint);
         Assert.Equal(0x00860022u, onResult.ObservedRawUint);
 
         Assert.Equal(new uint[] { 0x05u, 0x08u, 0x08u, 0x03u }, channel.SentCodes);
@@ -264,7 +266,7 @@ public sealed class BatteryConservationWriteServiceTests
         var driver = new FakeConservationDriver();
         driver.ReadQueue.Enqueue(MakeSupportedReading(0x00860022u)); // ON
         driver.ReadQueue.Enqueue(MakeSupportedReading(0x00860022u)); // Still ON after Disable!
-        var sut = new BatteryConservationWriteService(driver, () => true, TimeSpan.Zero);
+        var sut = new BatteryConservationWriteService(TestHardware.Supported(), driver, () => true, TimeSpan.Zero);
 
         var result = await sut.SetConservationModeAsync(false);
 
@@ -279,12 +281,30 @@ public sealed class BatteryConservationWriteServiceTests
     }
 
     [Fact]
+    public async Task UnknownReadBack_KeepsWritesBlockedUntilKnownStateReturns()
+    {
+        var guard = TestHardware.Supported();
+        var driver = new FakeConservationDriver();
+        driver.ReadQueue.Enqueue(MakeSupportedReading(0x00860022u));
+        for (int i = 0; i < 3; i++) driver.ReadQueue.Enqueue(MakeSupportedReading(0x00100000u));
+        var sut = new BatteryConservationWriteService(guard, driver, () => true, TimeSpan.Zero);
+
+        var result = await sut.SetConservationModeAsync(false);
+
+        Assert.False(result.Success);
+        Assert.Equal(WriteSafetyCode.StateUncertain, result.ResultCode);
+        Assert.NotNull(guard.ReadOnlyReason());
+        Assert.Null(guard.ReadOnlyReason());
+        Assert.Single(driver.WriteCalls);
+    }
+
+    [Fact]
     public async Task SetConservationModeAsync_PostWriteReadFailure_ReturnsDriverErrorNamingReadBackStep()
     {
         var driver = new FakeConservationDriver();
         driver.ReadQueue.Enqueue(MakeSupportedReading(0x00860022u));
         driver.ReadQueue.Enqueue(new EnergyDrvReading(CapabilityStatus.Error, null, "Read-back IOCTL error"));
-        var sut = new BatteryConservationWriteService(driver, () => true, TimeSpan.Zero);
+        var sut = new BatteryConservationWriteService(TestHardware.Supported(), driver, () => true, TimeSpan.Zero);
 
         var result = await sut.SetConservationModeAsync(false);
 
@@ -299,12 +319,12 @@ public sealed class BatteryConservationWriteServiceTests
     {
         var driver = new FakeConservationDriver();
         driver.ReadQueue.Enqueue(MakeSupportedReading(0x00860022u));
-        driver.ReadQueue.Enqueue(MakeSupportedReading(0x00860002u));
-        driver.ReadQueue.Enqueue(MakeSupportedReading(0x00860002u));
+        driver.ReadQueue.Enqueue(MakeSupportedReading(0x00860200u));
+        driver.ReadQueue.Enqueue(MakeSupportedReading(0x00860200u));
         driver.ReadQueue.Enqueue(MakeSupportedReading(0x00860022u));
 
         var timeProvider = new FakeTimeProvider();
-        var sut = new BatteryConservationWriteService(driver, () => true, TimeSpan.Zero, timeProvider);
+        var sut = new BatteryConservationWriteService(TestHardware.Supported(), driver, () => true, TimeSpan.Zero, timeProvider);
 
         var first = await sut.SetConservationModeAsync(false);
         Assert.True(first.Success);
@@ -330,7 +350,7 @@ public sealed class BatteryConservationWriteServiceTests
         var elevated = false;
         var driver = new FakeConservationDriver();
         var timeProvider = new FakeTimeProvider();
-        var sut = new BatteryConservationWriteService(driver, () => elevated, TimeSpan.Zero, timeProvider);
+        var sut = new BatteryConservationWriteService(TestHardware.Supported(), driver, () => elevated, TimeSpan.Zero, timeProvider);
 
         // Step 1: Invalid argument
         Assert.Equal(SetConservationModeResultCode.RejectedInvalidArgument, (await sut.SetConservationModeAsync(null)).ResultCode);

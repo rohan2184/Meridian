@@ -5,7 +5,11 @@ using OpenLaptopControl.Service;
 using Serilog;
 using Serilog.Events;
 
-var builder = Host.CreateApplicationBuilder(args);
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
 
 var configuredLogPath = builder.Configuration["AuditLog:Path"];
 var logPath = string.IsNullOrWhiteSpace(configuredLogPath)
@@ -51,6 +55,7 @@ builder.Services.AddSingleton<WmiModeEventHostedService>();
 builder.Services.AddSingleton<IWmiModeEventStatusProvider>(sp => sp.GetRequiredService<WmiModeEventHostedService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<WmiModeEventHostedService>());
 builder.Services.AddSingleton<ILenovoPowerModeWriter, LenovoPowerModeWriter>();
+builder.Services.AddSingleton(new HardwareWriteGuard(FirmwareIdentity.Read));
 builder.Services.AddSingleton<PowerModeWriteService>();
 builder.Services.AddSingleton<IEnergyDrvConservationDriver, EnergyDrvConservationDriver>();
 builder.Services.AddSingleton<BatteryConservationWriteService>();

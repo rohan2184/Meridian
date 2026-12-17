@@ -14,6 +14,12 @@ public static class IpcConstants
     public const int MaxRequestBytes = 4096;
 }
 
+public static class WriteSafetyCode
+{
+    public const string UnsupportedHardware = "Rejected_UnsupportedHardware";
+    public const string StateUncertain = "Rejected_StateUncertain";
+}
+
 public static class IpcCommand
 {
     public const string GetAll = "GetAll";
@@ -106,6 +112,8 @@ public sealed record IpcResponse
     public string? Version { get; init; }
     public DateTimeOffset TimestampUtc { get; init; } = DateTimeOffset.UtcNow;
     public bool IsServiceElevated { get; init; }
+    public string? ReadOnlyReason { get; init; }
+    public bool WritesAllowed { get; init; }
     public TelemetrySnapshot? Telemetry { get; init; }
     public IReadOnlyList<CapabilityEntry>? Capabilities { get; init; }
     public SetSmartFanModeResult? SetSmartFanModeResult { get; init; }
@@ -114,6 +122,26 @@ public sealed record IpcResponse
 
 public static class IpcJson
 {
+    private static readonly JsonSerializerOptions RequestOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        MaxDepth = 4
+    };
+
+    public static IpcRequest? ParseRequest(string json)
+    {
+        var request = JsonSerializer.Deserialize<IpcRequest>(json, RequestOptions);
+        if (request is null) return null;
+        if ((request.TargetMode.HasValue && request.Command != IpcCommand.SetSmartFanMode) ||
+            (request.EnableConservation.HasValue && request.Command != IpcCommand.SetConservationMode))
+        {
+            throw new JsonException("Unexpected command arguments.");
+        }
+        return request;
+    }
+
     public static JsonSerializerOptions Options { get; } = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

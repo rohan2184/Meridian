@@ -67,8 +67,8 @@ public sealed class LenovoPowerModeWriter : ILenovoPowerModeWriter
 /// Enforces Stage 7/8 guardrails around SetSmartFanMode:
 /// allowlisted targets {1, 2, 3}, elevation check, AC check for Performance (3),
 /// minimum 2-second write cooldown (Decision D15), SemaphoreSlim serialization,
-/// pre-write read, single WMI write (no retries), and 300 ms read-back tolerant of
-/// external changes (Decision D8).
+/// verified initial mode, single WMI write and mandatory 300 ms read-back.
+/// Stage 10 reports a mismatch as failure without retrying.
 /// </summary>
 public sealed class PowerModeWriteService
 {
@@ -89,10 +89,11 @@ public sealed class PowerModeWriteService
     private readonly TimeSpan _readBackDelay;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _cooldown;
-    private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly HardwareWriteGuard _guard;
     private DateTimeOffset? _lastWriteUtc;
 
     public PowerModeWriteService(
+        HardwareWriteGuard guard,
         ILenovoPowerModeWriter writer,
         IBatteryPowerSource batteryPowerSource,
         Func<bool>? isServiceElevatedProvider = null,
@@ -102,6 +103,7 @@ public sealed class PowerModeWriteService
     {
         _writer = writer;
         _batteryPowerSource = batteryPowerSource;
+        _guard = guard;
         _isServiceElevatedProvider = isServiceElevatedProvider ?? CapabilityProbeService.IsProcessElevated;
         _readBackDelay = readBackDelay ?? DefaultReadBackDelay;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -114,7 +116,8 @@ public sealed class PowerModeWriteService
     {
         var requested = targetMode ?? 0;
 
-        await _writeLock.WaitAsync(ct);
+        await _guard.Gate.WaitAsync(ct);
+        var attempted = false;
         int? previousSmartFanMode = null;
         try
         {
@@ -137,6 +140,26 @@ public sealed class PowerModeWriteService
                     ResultCode = ResultRequiresAdmin,
                     RequestedMode = requested,
                     Error = "SetSmartFanMode requires an elevated (Administrator) OpenLaptopControl.Service process."
+                };
+            }
+
+            if (!_guard.IsSupported())
+            {
+                return new SetSmartFanModeResult
+                {
+                    RequestedMode = requested,
+                    ResultCode = WriteSafetyCode.UnsupportedHardware,
+                    Error = "Read-only. Writes require a verified Lenovo 83JE with BIOS R3CN44WW."
+                };
+            }
+
+            if (!_guard.Reconcile())
+            {
+                return new SetSmartFanModeResult
+                {
+                    RequestedMode = requested,
+                    ResultCode = WriteSafetyCode.StateUncertain,
+                    Error = "Previous hardware state is uncertain. Writes are blocked until a fresh reading succeeds."
                 };
             }
 
@@ -189,6 +212,19 @@ public sealed class PowerModeWriteService
             }
 
             previousSmartFanMode = _writer.GetSmartFanMode();
+            if (!IsAllowedTargetMode(previousSmartFanMode))
+            {
+                return new SetSmartFanModeResult
+                {
+                    RequestedMode = requested,
+                    ResultCode = WriteSafetyCode.StateUncertain,
+                    Error = "Cannot verify a restorable power mode."
+                };
+            }
+
+            ct.ThrowIfCancellationRequested();
+            _guard.Begin(() => IsAllowedTargetMode(_writer.GetSmartFanMode()));
+            attempted = true;
             try
             {
                 _writer.SetSmartFanMode((uint)targetMode!.Value);
@@ -200,11 +236,22 @@ public sealed class PowerModeWriteService
 
             if (_readBackDelay > TimeSpan.Zero)
             {
-                await Task.Delay(_readBackDelay, ct);
+                await Task.Delay(_readBackDelay, CancellationToken.None);
             }
 
             var observedSmartFanMode = _writer.GetSmartFanMode();
             var observedThermalMode = _writer.GetThermalMode();
+            if (!IsAllowedTargetMode(observedSmartFanMode))
+            {
+                return new SetSmartFanModeResult
+                {
+                    ResultCode = WriteSafetyCode.StateUncertain,
+                    PreviousMode = previousSmartFanMode,
+                    RequestedMode = requested,
+                    Error = "Unknown power mode after write. Check the device before continuing."
+                };
+            }
+            _guard.Verified();
 
             if (observedSmartFanMode == targetMode.Value)
             {
@@ -222,7 +269,7 @@ public sealed class PowerModeWriteService
 
             return new SetSmartFanModeResult
             {
-                Success = true,
+                Success = false,
                 ResultCode = ResultExternalChangeDetected,
                 PreviousMode = previousSmartFanMode,
                 RequestedMode = targetMode.Value,
@@ -248,7 +295,8 @@ public sealed class PowerModeWriteService
         }
         finally
         {
-            _writeLock.Release();
+            if (attempted) _guard.Reconcile();
+            _guard.Gate.Release();
         }
     }
 }

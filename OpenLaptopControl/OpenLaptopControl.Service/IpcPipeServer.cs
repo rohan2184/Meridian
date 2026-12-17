@@ -25,6 +25,7 @@ public sealed class IpcPipeServer : BackgroundService
         ?? typeof(IpcPipeServer).Assembly.GetName().Version?.ToString()
         ?? "0.9.0";
 
+    private readonly HardwareWriteGuard _guard;
     private readonly CapabilityProbeService _probeService;
     private readonly PowerModeWriteService _powerModeWriteService;
     private readonly BatteryConservationWriteService _conservationWriteService;
@@ -33,12 +34,14 @@ public sealed class IpcPipeServer : BackgroundService
     private readonly SecurityIdentifier _systemSid = new(WellKnownSidType.LocalSystemSid, null);
 
     public IpcPipeServer(
+        HardwareWriteGuard guard,
         CapabilityProbeService probeService,
         PowerModeWriteService powerModeWriteService,
         BatteryConservationWriteService conservationWriteService,
         IConfiguration configuration,
         ILogger<IpcPipeServer> logger)
     {
+        _guard = guard;
         _probeService = probeService;
         _powerModeWriteService = powerModeWriteService;
         _conservationWriteService = conservationWriteService;
@@ -60,18 +63,27 @@ public sealed class IpcPipeServer : BackgroundService
             elevated,
             _allowedClientSid.Value);
 
+        // Retain handlers so a graceful shutdown waits for committed writes and read-back.
+        var clients = new List<Task>(MaxClients);
         while (!stoppingToken.IsCancellationRequested)
         {
             NamedPipeServerStream? pipe = null;
             try
             {
+                clients.RemoveAll(client => client.IsCompletedSuccessfully);
+                if (clients.Count >= MaxClients)
+                {
+                    var completed = await Task.WhenAny(clients);
+                    clients.Remove(completed);
+                    await completed;
+                }
                 pipe = CreatePipeServer(_allowedClientSid, _systemSid, elevated);
                 await pipe.WaitForConnectionAsync(stoppingToken);
 
                 if (elevated)
                 {
                     // Elevated server has FullControl via Administrators, allowing concurrent instances.
-                    _ = HandleClientAsync(pipe, stoppingToken);
+                    clients.Add(HandleClientAsync(pipe, stoppingToken));
                 }
                 else
                 {
@@ -89,10 +101,14 @@ public sealed class IpcPipeServer : BackgroundService
             {
                 pipe?.Dispose();
                 _logger.LogError(ex, "Error accepting Named Pipe client connection.");
-                await Task.Delay(500, stoppingToken);
+                await Task.Delay(500, CancellationToken.None);
             }
         }
+
+        await Task.WhenAll(clients);
     }
+
+    private const int MaxClients = 8;
 
     private static NamedPipeServerStream CreatePipeServer(
         SecurityIdentifier allowedClientSid,
@@ -100,6 +116,10 @@ public sealed class IpcPipeServer : BackgroundService
         bool elevated)
     {
         var security = new PipeSecurity();
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
+            PipeAccessRights.FullControl,
+            AccessControlType.Deny));
 
         // Allow only the installing/launching user SID (same SID for elevated & non-elevated tokens),
         // plus Administrators and LocalSystem (service identity). No BuiltinUsersSid.
@@ -122,7 +142,7 @@ public sealed class IpcPipeServer : BackgroundService
         return NamedPipeServerStreamAcl.Create(
             IpcConstants.PipeName,
             PipeDirection.InOut,
-            elevated ? NamedPipeServerStream.MaxAllowedServerInstances : 1,
+            elevated ? MaxClients : 1,
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous,
             inBufferSize: IpcConstants.MaxRequestBytes,
@@ -157,7 +177,8 @@ public sealed class IpcPipeServer : BackgroundService
                 {
                     pipe.RunAsClient(() =>
                     {
-                        clientSid = WindowsIdentity.GetCurrent().User;
+                        using var identity = WindowsIdentity.GetCurrent(ifImpersonating: true);
+                        clientSid = identity?.User;
                     });
                 }
                 catch (Exception ex)
@@ -193,7 +214,7 @@ public sealed class IpcPipeServer : BackgroundService
                 IpcRequest? request;
                 try
                 {
-                    request = JsonSerializer.Deserialize<IpcRequest>(requestLine, IpcJson.Options);
+                    request = IpcJson.ParseRequest(requestLine);
                 }
                 catch (JsonException)
                 {
@@ -209,12 +230,12 @@ public sealed class IpcPipeServer : BackgroundService
                     return;
                 }
 
-                loggedCommand = request.Command;
+                loggedCommand = IpcCommand.IsAllowed(request.Command) ? request.Command : "<unknown>";
 
                 if (!IpcCommand.IsAllowed(request.Command))
                 {
                     AuditLog(clientSidValue, loggedCommand, "Rejected_UnknownCommand");
-                    await WriteResponseAsync(pipe, ErrorResponse($"Command '{request.Command}' is not in the allowlist."), clientCt);
+                    await WriteResponseAsync(pipe, ErrorResponse("Command is not in the allowlist."), clientCt);
                     return;
                 }
 
@@ -293,7 +314,7 @@ public sealed class IpcPipeServer : BackgroundService
             var read = await stream.ReadAsync(buffer.AsMemory(0, 1), ct);
             if (read == 0)
             {
-                break;
+                return (null, false, totalRead);
             }
 
             totalRead += read;
@@ -311,8 +332,15 @@ public sealed class IpcPipeServer : BackgroundService
             ms.WriteByte(b);
         }
 
-        var line = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length).TrimEnd('\r');
-        return (line, false, totalRead);
+        try
+        {
+            var line = new UTF8Encoding(false, true).GetString(ms.GetBuffer(), 0, (int)ms.Length);
+            return (line.TrimEnd('\r'), false, totalRead);
+        }
+        catch (DecoderFallbackException)
+        {
+            return (null, false, totalRead);
+        }
     }
 
     private (IpcResponse Response, string ResultCode) BuildAllowedResponse(string command)
@@ -333,12 +361,15 @@ public sealed class IpcPipeServer : BackgroundService
             }
 
             var (snapshot, capabilities) = _probeService.Probe();
+            var reason = elevated ? _guard.ReadOnlyReason() : "Requires administrator";
             return (new IpcResponse
             {
                 Success = true,
                 Version = ServiceVersion,
                 IsServiceElevated = elevated,
                 TimestampUtc = snapshot.TimestampUtc,
+                WritesAllowed = reason is null,
+                ReadOnlyReason = reason,
                 Telemetry = snapshot,
                 Capabilities = capabilities
             }, "OK");
@@ -346,7 +377,7 @@ public sealed class IpcPipeServer : BackgroundService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Probe failed while building IPC response.");
-            return (ErrorResponse(ex.Message), "Error");
+            return (ErrorResponse("Hardware probe failed."), "Error");
         }
     }
 
