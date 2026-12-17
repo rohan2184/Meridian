@@ -182,14 +182,15 @@ public sealed class EnergyDrvConservationDriver : IEnergyDrvConservationDriver
 /// <summary>
 /// Enforces Stage 9 guardrails around Battery Conservation On/Off writes:
 /// argument check, elevation check, 2-second write cooldown, fresh pre-read,
-/// refusal on failed or unexpected pre-read (0 or Rapid Charge bit 0x04),
+/// refusal on failed pre-read or a word outside the Stage 9 allowlist,
 /// NoChange short-circuit, two-step write (50 ms apart, cooldown armed in finally),
 /// 300 ms wait + fresh read-back (cache updated), and zero retries.
 /// </summary>
 public sealed class BatteryConservationWriteService
 {
     private const uint ConservationBitMask = 0x20u;
-    private const uint RapidChargeBitMask = 0x04u;
+    // Only the two complete words seen in Stage 9 are validated for writes.
+    private static bool IsKnownState(uint raw) => raw is 0x00860022u or 0x00860200u;
 
     private static readonly TimeSpan DefaultReadBackDelay = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan DefaultCooldown = TimeSpan.FromSeconds(2);
@@ -199,10 +200,11 @@ public sealed class BatteryConservationWriteService
     private readonly TimeSpan _readBackDelay;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _cooldown;
-    private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly HardwareWriteGuard _guard;
     private DateTimeOffset? _lastWriteUtc;
 
     public BatteryConservationWriteService(
+        HardwareWriteGuard guard,
         IEnergyDrvConservationDriver driver,
         Func<bool>? isServiceElevatedProvider = null,
         TimeSpan? readBackDelay = null,
@@ -210,6 +212,7 @@ public sealed class BatteryConservationWriteService
         TimeSpan? cooldown = null)
     {
         _driver = driver;
+        _guard = guard;
         _isServiceElevatedProvider = isServiceElevatedProvider ?? CapabilityProbeService.IsProcessElevated;
         _readBackDelay = readBackDelay ?? DefaultReadBackDelay;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -220,7 +223,8 @@ public sealed class BatteryConservationWriteService
         bool? enableConservation,
         CancellationToken ct = default)
     {
-        await _writeLock.WaitAsync(ct);
+        await _guard.Gate.WaitAsync(ct);
+        var attempted = false;
         try
         {
             // 1. No argument -> Rejected_InvalidArgument
@@ -250,6 +254,26 @@ public sealed class BatteryConservationWriteService
             }
 
             // 3. Within 2 s of last write -> Rejected_Cooldown
+            if (!_guard.IsSupported())
+            {
+                return new SetConservationModeResult
+                {
+                    RequestedEnabled = requested,
+                    ResultCode = WriteSafetyCode.UnsupportedHardware,
+                    Error = "Read-only. Writes require a verified Lenovo 83JE with BIOS R3CN44WW."
+                };
+            }
+
+            if (!_guard.Reconcile())
+            {
+                return new SetConservationModeResult
+                {
+                    RequestedEnabled = requested,
+                    ResultCode = WriteSafetyCode.StateUncertain,
+                    Error = "Previous hardware state is uncertain. Writes are blocked until a fresh reading succeeds."
+                };
+            }
+
             if (_cooldown > TimeSpan.Zero && _lastWriteUtc is { } lastWriteUtc)
             {
                 var elapsed = _timeProvider.GetUtcNow() - lastWriteUtc;
@@ -296,8 +320,8 @@ public sealed class BatteryConservationWriteService
             var preRaw = preRead.Decoded.RawUint;
             var preEnabled = (preRaw & ConservationBitMask) != 0;
 
-            // 5. If value is 0 or bit 0x04 (Rapid Charge) is set -> Rejected_UnexpectedState. No write.
-            if (preRaw == 0u || (preRaw & RapidChargeBitMask) != 0)
+            // 5. Reject ambiguous states, including rapid charging.
+            if (!IsKnownState(preRaw))
             {
                 return new SetConservationModeResult
                 {
@@ -308,9 +332,7 @@ public sealed class BatteryConservationWriteService
                     ObservedEnabled = null,
                     PreviousRawUint = preRaw,
                     ObservedRawUint = null,
-                    Error = preRaw == 0u
-                        ? "EnergyDrv pre-read returned unexpected raw value 0x00000000."
-                        : $"EnergyDrv pre-read has Rapid Charge bit (0x04) set (raw=0x{preRaw:X8}); refusing write."
+                    Error = $"Unverified battery state (raw=0x{preRaw:X8}). No write attempted."
                 };
             }
 
@@ -330,16 +352,25 @@ public sealed class BatteryConservationWriteService
                 };
             }
 
+            ct.ThrowIfCancellationRequested();
+            _guard.Begin(() =>
+            {
+                var fresh = _driver.ReadFresh();
+                return fresh.Status == CapabilityStatus.Supported &&
+                    fresh.Decoded?.RawUint is uint raw && IsKnownState(raw);
+            });
+            attempted = true;
+
             // 7. Send the two codes in order, 50 ms apart. Start the cooldown in a finally block.
             try
             {
                 if (requested)
                 {
-                    await _driver.EnableConservationAsync(ct);
+                    await _driver.EnableConservationAsync(CancellationToken.None);
                 }
                 else
                 {
-                    await _driver.DisableConservationAsync(ct);
+                    await _driver.DisableConservationAsync(CancellationToken.None);
                 }
             }
             catch (ConservationWriteStepException ex)
@@ -382,7 +413,7 @@ public sealed class BatteryConservationWriteService
             // 8. Wait 300 ms, fresh read, update the cache. Match -> OK. Mismatch -> ExternalChangeDetected (success=false).
             if (_readBackDelay > TimeSpan.Zero)
             {
-                await Task.Delay(_readBackDelay, ct);
+                await Task.Delay(_readBackDelay, CancellationToken.None);
             }
 
             EnergyDrvReading postRead;
@@ -423,7 +454,21 @@ public sealed class BatteryConservationWriteService
             var obsRaw = postRead.Decoded.RawUint;
             var obsEnabled = (obsRaw & ConservationBitMask) != 0;
 
-            if (obsRaw != 0u && (obsRaw & RapidChargeBitMask) == 0 && obsEnabled == requested)
+            if (!IsKnownState(obsRaw))
+            {
+                return new SetConservationModeResult
+                {
+                    ResultCode = WriteSafetyCode.StateUncertain,
+                    PreviousEnabled = preEnabled,
+                    RequestedEnabled = requested,
+                    PreviousRawUint = preRaw,
+                    ObservedRawUint = obsRaw,
+                    Error = "Unverified battery state after write. Check the device before continuing."
+                };
+            }
+
+            _guard.Verified();
+            if (obsEnabled == requested)
             {
                 return new SetConservationModeResult
                 {
@@ -452,7 +497,8 @@ public sealed class BatteryConservationWriteService
         }
         finally
         {
-            _writeLock.Release();
+            if (attempted) _guard.Reconcile();
+            _guard.Gate.Release();
         }
     }
 }

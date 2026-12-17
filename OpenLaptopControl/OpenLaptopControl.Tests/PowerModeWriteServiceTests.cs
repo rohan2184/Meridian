@@ -85,7 +85,7 @@ public sealed class PowerModeWriteServiceTests
     {
         var writer = new FakePowerModeWriter();
         var battery = new FakeBatteryPowerSource(true);
-        var sut = new PowerModeWriteService(writer, battery, () => true, TimeSpan.Zero);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => true, TimeSpan.Zero);
 
         var result = await sut.SetSmartFanModeAsync(targetMode);
 
@@ -105,7 +105,7 @@ public sealed class PowerModeWriteServiceTests
     {
         var writer = new FakePowerModeWriter();
         var battery = new FakeBatteryPowerSource(true);
-        var sut = new PowerModeWriteService(writer, battery, () => false, TimeSpan.Zero);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => false, TimeSpan.Zero);
 
         var result = await sut.SetSmartFanModeAsync(targetMode);
 
@@ -125,7 +125,7 @@ public sealed class PowerModeWriteServiceTests
     {
         var writer = new FakePowerModeWriter();
         var battery = new FakeBatteryPowerSource(powerOnline);
-        var sut = new PowerModeWriteService(writer, battery, () => true, TimeSpan.Zero);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => true, TimeSpan.Zero);
 
         var result = await sut.SetSmartFanModeAsync(3);
 
@@ -146,7 +146,7 @@ public sealed class PowerModeWriteServiceTests
     {
         var writer = new FakePowerModeWriter { CurrentSmartFanMode = targetMode == 1 ? 2 : 1 };
         var battery = new FakeBatteryPowerSource(powerOnline);
-        var sut = new PowerModeWriteService(writer, battery, () => true, TimeSpan.Zero);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => true, TimeSpan.Zero);
 
         var result = await sut.SetSmartFanModeAsync(targetMode);
 
@@ -167,7 +167,7 @@ public sealed class PowerModeWriteServiceTests
             CurrentThermalMode = initialMode
         };
         var battery = new FakeBatteryPowerSource(true);
-        var sut = new PowerModeWriteService(writer, battery, () => true, TimeSpan.Zero);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => true, TimeSpan.Zero);
 
         var result = await sut.SetSmartFanModeAsync(targetMode);
 
@@ -184,6 +184,21 @@ public sealed class PowerModeWriteServiceTests
     }
 
     [Fact]
+    public async Task UnrecognizedPostWriteMode_ReportsUncertainAndBlocksWrites()
+    {
+        var guard = TestHardware.Supported();
+        var writer = new FakePowerModeWriter { PostWriteSmartFanMode = 255 };
+        var sut = new PowerModeWriteService(guard, writer, new FakeBatteryPowerSource(true), () => true, TimeSpan.Zero);
+        var result = await sut.SetSmartFanModeAsync(2);
+        Assert.False(result.Success);
+        Assert.Equal(WriteSafetyCode.StateUncertain, result.ResultCode);
+        Assert.NotNull(guard.ReadOnlyReason());
+        writer.CurrentSmartFanMode = 2;
+        Assert.Null(guard.ReadOnlyReason());
+        Assert.Single(writer.WriteCalls);
+    }
+
+    [Fact]
     public async Task SetSmartFanModeAsync_ReturnsExternalChangeDetected_WithoutRetrying_WhenReadBackDiffers()
     {
         var writer = new FakePowerModeWriter
@@ -194,11 +209,11 @@ public sealed class PowerModeWriteServiceTests
             PostWriteThermalMode = 1
         };
         var battery = new FakeBatteryPowerSource(true);
-        var sut = new PowerModeWriteService(writer, battery, () => true, TimeSpan.Zero);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => true, TimeSpan.Zero);
 
         var result = await sut.SetSmartFanModeAsync(2);
 
-        Assert.True(result.Success);
+        Assert.False(result.Success);
         Assert.Equal("ExternalChangeDetected", result.ResultCode);
         Assert.Equal(1, result.PreviousMode);
         Assert.Equal(2, result.RequestedMode);
@@ -218,7 +233,7 @@ public sealed class PowerModeWriteServiceTests
             ExceptionOnWrite = new InvalidOperationException(expectedError)
         };
         var battery = new FakeBatteryPowerSource(true);
-        var sut = new PowerModeWriteService(writer, battery, () => true, TimeSpan.Zero);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => true, TimeSpan.Zero);
 
         var result = await sut.SetSmartFanModeAsync(2);
 
@@ -236,7 +251,7 @@ public sealed class PowerModeWriteServiceTests
         var writer = new FakePowerModeWriter { CurrentSmartFanMode = 1, CurrentThermalMode = 1 };
         var battery = new FakeBatteryPowerSource(true);
         var timeProvider = new FakeTimeProvider();
-        var sut = new PowerModeWriteService(writer, battery, () => true, TimeSpan.Zero, timeProvider);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => true, TimeSpan.Zero, timeProvider);
 
         var first = await sut.SetSmartFanModeAsync(2);
         timeProvider.Advance(TimeSpan.FromMilliseconds(1999));
@@ -264,7 +279,7 @@ public sealed class PowerModeWriteServiceTests
         var writer = new FakePowerModeWriter { CurrentSmartFanMode = 1, CurrentThermalMode = 1 };
         var battery = new FakeBatteryPowerSource(true);
         var timeProvider = new FakeTimeProvider();
-        var sut = new PowerModeWriteService(writer, battery, () => true, TimeSpan.Zero, timeProvider);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => true, TimeSpan.Zero, timeProvider);
 
         var first = await sut.SetSmartFanModeAsync(2);
         timeProvider.Advance(TimeSpan.FromSeconds(2));
@@ -287,7 +302,7 @@ public sealed class PowerModeWriteServiceTests
         var writer = new FakePowerModeWriter { CurrentSmartFanMode = 1, CurrentThermalMode = 1 };
         var battery = new FakeBatteryPowerSource(false);
         var timeProvider = new FakeTimeProvider();
-        var sut = new PowerModeWriteService(writer, battery, () => elevated, TimeSpan.Zero, timeProvider);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => elevated, TimeSpan.Zero, timeProvider);
 
         var invalid = await sut.SetSmartFanModeAsync(224);
         Assert.Equal(SetSmartFanModeResultCode.RejectedInvalidMode, invalid.ResultCode);
@@ -312,7 +327,7 @@ public sealed class PowerModeWriteServiceTests
         var writer = new FakePowerModeWriter { CurrentSmartFanMode = 1, CurrentThermalMode = 1 };
         var battery = new FakeBatteryPowerSource(true);
         var timeProvider = new FakeTimeProvider();
-        var sut = new PowerModeWriteService(writer, battery, () => true, TimeSpan.Zero, timeProvider);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => true, TimeSpan.Zero, timeProvider);
 
         var first = await sut.SetSmartFanModeAsync(2);
         Assert.True(first.Success);
@@ -337,7 +352,7 @@ public sealed class PowerModeWriteServiceTests
         };
         var battery = new FakeBatteryPowerSource(true);
         var timeProvider = new FakeTimeProvider();
-        var sut = new PowerModeWriteService(writer, battery, () => true, TimeSpan.Zero, timeProvider);
+        var sut = new PowerModeWriteService(TestHardware.Supported(), writer, battery, () => true, TimeSpan.Zero, timeProvider);
 
         var external = await sut.SetSmartFanModeAsync(2);
         Assert.Equal(SetSmartFanModeResultCode.ExternalChangeDetected, external.ResultCode);

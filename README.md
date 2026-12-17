@@ -13,6 +13,8 @@ Only the reference configuration has hardware evidence. Other models and firmwar
 - On the reference laptop, switch between Quiet and Balance and toggle conservation with read-back.
 - Inspect WMI event counts. Only thermal events were observed in the latest trial.
 
+Stage 10 restricts both write commands to the reference manufacturer, product and BIOS. The broker can still deny changes when a fresh hardware reading is unavailable or unrecognized. See the [security review and validation limits](docs/STAGE10.md). Use matching Desktop and Service builds.
+
 ## Run from source
 
 Install Git and the .NET 10 SDK on Windows 11. In PowerShell run

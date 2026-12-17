@@ -15,7 +15,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly IpcClient _client = new();
     private bool _isPolling;
     private bool _isConnected;
-    private bool _isServiceElevated;
+    private bool _writesAllowed;
     private bool _isModeSwitchInProgress;
     private bool _isConservationSwitchInProgress;
     private bool? _powerOnline;
@@ -121,11 +121,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public bool HasPowerModeFeedback => !string.IsNullOrWhiteSpace(_powerModeFeedback);
 
-    public bool IsQuietEnabled => _isConnected && _isServiceElevated && !_isModeSwitchInProgress;
+    public bool IsQuietEnabled => _isConnected && _writesAllowed && !_isModeSwitchInProgress;
 
-    public bool IsBalanceEnabled => _isConnected && _isServiceElevated && !_isModeSwitchInProgress;
+    public bool IsBalanceEnabled => _isConnected && _writesAllowed && !_isModeSwitchInProgress;
 
-    public bool IsPerformanceEnabled => _isConnected && _isServiceElevated && !_isModeSwitchInProgress && _powerOnline == true;
+    public bool IsPerformanceEnabled => _isConnected && _writesAllowed && !_isModeSwitchInProgress && _powerOnline == true;
 
     public bool IsPerformanceHintVisible => _powerOnline != true;
 
@@ -197,7 +197,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public bool HasConservationFeedback => !string.IsNullOrWhiteSpace(_conservationFeedback);
 
-    public bool IsConservationButtonsEnabled => _isConnected && _isServiceElevated && !_isConservationSwitchInProgress;
+    public bool IsConservationButtonsEnabled => _isConnected && _writesAllowed && !_isConservationSwitchInProgress;
 
     public IBrush ConservationOnButtonBrush => _conservationModeEnabled == true ? ActiveModeBrush : InactiveModeBrush;
 
@@ -342,13 +342,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
 
-        ApplyResponse(response.Telemetry, response.Capabilities);
+        ApplyResponse(response.Telemetry, response.Capabilities, response.WritesAllowed, response.ReadOnlyReason);
     }
 
     private void SetDisconnected(string reason)
     {
         _isConnected = false;
-        _isServiceElevated = false;
+        _writesAllowed = false;
         _powerOnline = null;
         _conservationModeEnabled = null;
         _currentPowerMode = PowerMode.Unknown;
@@ -362,10 +362,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         RaiseConservationControlProperties();
     }
 
-    private void ApplyResponse(TelemetrySnapshot t, IReadOnlyList<CapabilityEntry>? caps)
+    private void ApplyResponse(TelemetrySnapshot t, IReadOnlyList<CapabilityEntry>? caps, bool writesAllowed, string? reason)
     {
         _isConnected = true;
-        _isServiceElevated = t.IsServiceElevated;
+        _writesAllowed = t.IsServiceElevated && writesAllowed;
         _powerOnline = t.Battery.PowerOnline;
         _conservationModeEnabled = t.Battery.ConservationModeEnabled;
         _currentPowerMode = t.CurrentPowerMode;
@@ -373,8 +373,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ConnectionText = "Service Connected";
         ConnectionBrush = Brush.Parse("#15803D");
 
-        ElevationText = t.IsServiceElevated ? "Elevated (Admin)" : "Non-Elevated";
-        ElevationBrush = t.IsServiceElevated ? Brush.Parse("#1D4ED8") : Brush.Parse("#B45309");
+        ElevationText = _writesAllowed ? "Elevated (Admin)" : $"Read-only: {reason ?? "unverified broker"}";
+        ElevationBrush = _writesAllowed ? Brush.Parse("#1D4ED8") : Brush.Parse("#B45309");
 
         LastUpdatedText = $"Updated {t.TimestampUtc.ToLocalTime():HH:mm:ss}";
 
