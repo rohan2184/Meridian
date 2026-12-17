@@ -22,9 +22,10 @@ public partial class MainWindow : Window
 
         Opened += async (_, _) =>
         {
-            await _viewModel.PollAsync();
             _pollTimer.Start();
+            await _viewModel.PollAsync();
         };
+        Activated += async (_, _) => await _viewModel.PollAsync();
 
         Closed += (_, _) => _pollTimer.Stop();
     }

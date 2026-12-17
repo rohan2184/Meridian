@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\OpenLaptopControl.Core\OpenLaptopControl.Core.csproj" />
     <ProjectReference Include="..\OpenLaptopControl.Hardware\OpenLaptopControl.Hardware.csproj" />
+    <ProjectReference Include="..\OpenLaptopControl.Desktop\OpenLaptopControl.Desktop.csproj" />
     <ProjectReference Include="..\OpenLaptopControl.Service\OpenLaptopControl.Service.csproj" />
   </ItemGroup>
 
