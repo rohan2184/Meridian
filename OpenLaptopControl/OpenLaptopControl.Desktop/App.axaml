@@ -3,6 +3,11 @@
              x:Class="OpenLaptopControl.Desktop.App"
              RequestedThemeVariant="Dark">
   <Application.Styles>
-    <FluentTheme />
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#202020"/>
+        <ColorPaletteResources x:Key="Dark" Accent="#E8E8E8"/>
+      </FluentTheme.Palettes>
+    </FluentTheme>
   </Application.Styles>
 </Application>

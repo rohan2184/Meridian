@@ -6,6 +6,16 @@
 
 Only the reference configuration has hardware evidence. Other models and firmware are unverified. Leave the broker unelevated for exploration. Hardware controls can change persistent settings. See the [Stage 9 review](docs/STAGE9.md) before testing.
 
+## Desktop dashboard
+
+![Meridian Overview with simulated device readings](docs/design/Overview.png)
+
+The native Avalonia sidebar opens Overview, Power, Battery, [Sensors](docs/design/Sensors.png) and [Settings](docs/design/Paper.png). Screenshots use simulated readings. Hardware availability varies.
+
+Choose Studio (dark), Paper (light) or [Compact](docs/design/Compact.png) for denser cards and rows. Theme, compact spacing and Fahrenheit are independent. Settings save immediately to `%LOCALAPPDATA%\Meridian\appearance.json`. Presets leave temperature units and hardware settings unchanged.
+
+Sensors shows 13 readings with source, current value, minimum, maximum and independently scaled trends over the last minute. A dash means unavailable. History stays in memory and clears on disconnection. The table scrolls horizontally on narrow screens.
+
 ## What works today
 
 - Inspect hardware capabilities and available sensor data.

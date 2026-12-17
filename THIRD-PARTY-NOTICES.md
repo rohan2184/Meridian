@@ -10,6 +10,7 @@ This document tracks third-party libraries, tools, and reference-only projects u
 |---|---|---|---|---|
 | **LibreHardwareMonitorLib** | `0.9.6` | `MPL-2.0` (Mozilla Public License 2.0) | NuGet package in `OpenLaptopControl.Hardware` and `HardwareProbe` for read-only sensor enumeration | https://github.com/LibreHardwareMonitor/LibreHardwareMonitor |
 | **Avalonia UI** (`Avalonia`, `Avalonia.Desktop`, `Avalonia.Fonts.Inter`, `Avalonia.Themes.Fluent`) | `12.2.1` | `MIT` | NuGet packages in `OpenLaptopControl.Desktop` for cross-platform Fluent UI | https://github.com/AvaloniaUI/Avalonia |
+| **Avalonia.Headless** | `12.2.1` | `MIT` | Test-only rendering, keyboard navigation and display scaling | https://github.com/AvaloniaUI/Avalonia |
 | **.NET & Microsoft Extensions** (`Microsoft.Extensions.Hosting`, `Microsoft.Extensions.Hosting.WindowsServices`) | `10.0.16` | `MIT` | .NET 10 runtime and Windows Service host in `OpenLaptopControl.Service` | https://github.com/dotnet/runtime |
 | **System.Management** | `11.0.1` | `MIT` | WMI/CIM query wrapper in `OpenLaptopControl.Hardware` | https://github.com/dotnet/runtime |
 | **System.Diagnostics.PerformanceCounter** | `11.0.1` | `MIT` | Read-only Windows performance counters in `OpenLaptopControl.Hardware` (`CpuClockProvider`) | https://github.com/dotnet/runtime |

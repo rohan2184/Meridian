@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using Avalonia.Media;
 using OpenLaptopControl.Core.Ipc;
 using OpenLaptopControl.Core.Models;
 
@@ -9,8 +8,62 @@ namespace OpenLaptopControl.Desktop;
 
 public sealed class MainViewModel : INotifyPropertyChanged
 {
-    private static readonly IBrush ActiveModeBrush = Brush.Parse("#0284C7");
-    private static readonly IBrush InactiveModeBrush = Brush.Parse("#334155");
+
+    private readonly SensorHistory _history = new();
+    private TelemetrySnapshot? _snapshot;
+    private bool _fahrenheit;
+    public IReadOnlyList<SensorRow> Sensors { get; private set; } = [];
+    public bool Offline => !_isConnected;
+    public bool WaitingForSample { get; private set; } = true;
+    public bool ConnectionFailed => Offline && !WaitingForSample;
+    public bool ModeFailed { get; private set; }
+    public bool ConservationFailed { get; private set; }
+    public bool IsQuiet => _currentPowerMode == PowerMode.Quiet;
+    public bool IsBalance => _currentPowerMode == PowerMode.Balance;
+    public bool IsPerformance => _currentPowerMode == PowerMode.Performance;
+    public bool IsSaving => _conservationModeEnabled == true;
+    public bool IsNormalCharge => _conservationModeEnabled == false;
+    public string BatteryStatus => _powerOnline switch { true => "AC connected", false => "On battery", _ => "Power source unknown" };
+    public string ConservationStatus => _conservationModeEnabled switch
+    {
+        true => "Conservation on",
+        false => "Conservation off",
+        _ => "Conservation unavailable"
+    };
+    public double Charge => _snapshot?.Battery.ChargeLevelPercent ?? 0;
+    public bool HasCharge => _snapshot?.Battery.ChargeLevelPercent is not null;
+    public string CpuValue => Sensor("CPU temperature")?.Current ?? "—";
+    public string GpuValue => Sensor("GPU temperature")?.Current ?? "—";
+    public string FanValue => Sensor("CPU fan")?.Current ?? "—";
+    public string GpuFanValue => "GPU fan   " + (Sensor("GPU fan")?.Current ?? "—");
+    public string MemoryValue => Sensor("Memory used")?.Current ?? "—";
+    public string CpuLoad => "Load   " + (Sensor("CPU load")?.Current ?? "—");
+    public string GpuLoad => "Discrete load   " + (Sensor("Discrete GPU load")?.Current ?? "—");
+    public string RamUsed => Fmt(_snapshot?.Memory.PhysicalUsedGb, " GB") + " in use";
+    public IReadOnlyList<double>? CpuTrend => Sensor("CPU temperature")?.Trend;
+    public IReadOnlyList<double>? GpuTrend => Sensor("GPU temperature")?.Trend;
+    public IReadOnlyList<double>? RamTrend => Sensor("Memory used")?.Trend;
+    public IReadOnlyList<double>? FanTrend => Sensor("CPU fan")?.Trend;
+
+    private SensorRow? Sensor(string name) => Sensors.FirstOrDefault(r => r.Name == name);
+
+    public void SetTemperatureUnit(bool fahrenheit)
+    {
+        _fahrenheit = fahrenheit;
+        if (_snapshot is { } current) UpdateSensors(current);
+    }
+
+    private void UpdateSensors(TelemetrySnapshot? sample)
+    {
+        _snapshot = sample;
+        if (sample is null) _history.Clear();
+        Sensors = sample is null ? [] : _history.Update(sample, _fahrenheit);
+        StorageSummary = sample is null ? "Unavailable" :
+            $"{sample.Storage.Name}   ·   {Sensor("Storage")?.Current}   ·   {Fmt(sample.Storage.FreeSpaceGb, " GB")} free   ·   Health {Fmt(sample.Storage.LifePercent, "%")}";
+        CpuPrimary = sample is null ? "Unavailable" : $"{CpuLoad}   ·   {CpuValue}";
+        GpuPrimary = sample is null ? "Unavailable" : $"{GpuLoad}   ·   {GpuValue}";
+        OnPropertyChanged(string.Empty);
+    }
 
     private readonly IIpcClient _client;
     private readonly TimeProvider _clock;
@@ -69,9 +122,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private PowerMode _currentPowerMode = PowerMode.Unknown;
 
     private string _connectionText = "Disconnected";
-    private IBrush _connectionBrush = Brush.Parse("#B91C1C");
     private string _elevationText = "Unknown";
-    private IBrush _elevationBrush = Brush.Parse("#475569");
     private string _lastUpdatedText = "Never";
 
     private string _powerModeTitle = "Unknown";
@@ -80,16 +131,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _fanRpmText = "Fans: Waiting for service...";
     private string _powerModeFeedback = string.Empty;
 
-    private string _cpuPrimary = "-- %";
+    private string _cpuPrimary = "—";
     private string _cpuDetail = "Waiting for telemetry...";
 
     private string _gpuPrimary = "Waiting";
     private string _gpuDetail = "Waiting for telemetry...";
 
-    private string _memoryPrimary = "-- %";
+    private string _memoryPrimary = "—";
     private string _memoryDetail = "Waiting for telemetry...";
 
-    private string _batteryPrimary = "-- %";
+    private string _batteryPrimary = "—";
     private string _batteryDetail = "Waiting for telemetry...";
     private string _conservationFeedback = string.Empty;
 
@@ -105,11 +156,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         private set => SetField(ref _connectionText, value);
     }
 
-    public IBrush ConnectionBrush
-    {
-        get => _connectionBrush;
-        private set => SetField(ref _connectionBrush, value);
-    }
 
     public string ElevationText
     {
@@ -117,11 +163,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         private set => SetField(ref _elevationText, value);
     }
 
-    public IBrush ElevationBrush
-    {
-        get => _elevationBrush;
-        private set => SetField(ref _elevationBrush, value);
-    }
 
     public string LastUpdatedText
     {
@@ -178,11 +219,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public bool IsPerformanceHintVisible => _powerOnline != true;
 
-    public IBrush QuietButtonBrush => _currentPowerMode == PowerMode.Quiet ? ActiveModeBrush : InactiveModeBrush;
 
-    public IBrush BalanceButtonBrush => _currentPowerMode == PowerMode.Balance ? ActiveModeBrush : InactiveModeBrush;
 
-    public IBrush PerformanceButtonBrush => _currentPowerMode == PowerMode.Performance ? ActiveModeBrush : InactiveModeBrush;
 
     public string CpuPrimary
     {
@@ -248,9 +286,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public bool IsConservationButtonsEnabled => CanWrite && _conservationModeEnabled.HasValue;
 
-    public IBrush ConservationOnButtonBrush => _conservationModeEnabled == true ? ActiveModeBrush : InactiveModeBrush;
 
-    public IBrush ConservationOffButtonBrush => _conservationModeEnabled == false ? ActiveModeBrush : InactiveModeBrush;
 
     public string StorageSummary
     {
@@ -290,6 +326,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         ++_generation;
         _isModeSwitchInProgress = true;
+        ModeFailed = false;
+        OnPropertyChanged(nameof(ModeFailed));
         RaiseConservationControlProperties();
         PowerModeFeedback = $"Switching to {FormatModeName(targetMode)}...";
         RaiseModeControlProperties();
@@ -297,6 +335,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             var response = await Task.Run(() => _client.SetSmartFanModeAsync(targetMode));
+            ModeFailed = response?.Success != true;
+            OnPropertyChanged(nameof(ModeFailed));
             if (response is null)
             {
                 PowerModeFeedback = "Empty response from service.";
@@ -318,6 +358,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
+            ModeFailed = true;
+            OnPropertyChanged(nameof(ModeFailed));
             PowerModeFeedback = ex.Message;
         }
         finally
@@ -338,6 +380,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         ++_generation;
         _isConservationSwitchInProgress = true;
+        ConservationFailed = false;
+        OnPropertyChanged(nameof(ConservationFailed));
         RaiseModeControlProperties();
         ConservationFeedback = enableConservation
             ? "Turning Battery Conservation On..."
@@ -347,6 +391,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             var response = await Task.Run(() => _client.SetConservationModeAsync(enableConservation));
+            ConservationFailed = response?.Success != true;
+            OnPropertyChanged(nameof(ConservationFailed));
             if (response is null)
             {
                 ConservationFeedback = "Empty response from service.";
@@ -362,6 +408,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
+            ConservationFailed = true;
+            OnPropertyChanged(nameof(ConservationFailed));
             ConservationFeedback = ex.Message;
         }
         finally
@@ -426,12 +474,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         CpuDetail = GpuDetail = MemoryDetail = BatteryDetail = "Waiting for fresh readings";
         WindowsPowerPlanText = StorageSummary = "Unavailable";
         PowerModeFeedback = ConservationFeedback = string.Empty;
-        ConnectionText = "Disconnected";
-        ConnectionBrush = Brush.Parse("#B91C1C");
+        WaitingForSample = reason.StartsWith("Expired sample", StringComparison.Ordinal)
+            || reason.StartsWith("Sample expired", StringComparison.Ordinal);
+        ConnectionText = WaitingForSample ? "Reconnecting" : "Disconnected";
         ElevationText = "Elevation: Unknown";
-        ElevationBrush = Brush.Parse("#475569");
         PowerModeDetail = reason;
         FanRpmText = "Fans: Service disconnected";
+        UpdateSensors(null);
         RaiseModeControlProperties();
         RaiseConservationControlProperties();
     }
@@ -447,11 +496,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!Changing && _currentPowerMode != t.CurrentPowerMode) PowerModeFeedback = string.Empty;
         _currentPowerMode = t.CurrentPowerMode;
 
+        WaitingForSample = false;
         ConnectionText = "Connected";
-        ConnectionBrush = Brush.Parse("#15803D");
 
         ElevationText = _writesAllowed ? "Elevated (Admin)" : $"Read-only: {reason ?? "unverified broker"}";
-        ElevationBrush = _writesAllowed ? Brush.Parse("#1D4ED8") : Brush.Parse("#B45309");
 
         LastUpdatedText = $"Updated {t.TimestampUtc.ToLocalTime():HH:mm:ss}";
 
@@ -476,18 +524,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         RaiseModeControlProperties();
 
-        var cpuTemp = t.Cpu.WmiTempCelsius ?? t.Cpu.PackageTempCelsius;
         var tempSource = t.Cpu.WmiTempCelsius.HasValue ? "WMI" : (t.Cpu.PackageTempCelsius.HasValue ? "LHM" : "Unavailable");
-        CpuPrimary = $"{Fmt(t.Cpu.TotalLoadPercent, "%")} load  |  {Fmt(cpuTemp, " °C")}";
         var cpuClockStr = t.Cpu.EffectiveClockMhz.HasValue
             ? $"{t.Cpu.EffectiveClockMhz:F0} MHz"
             : "Unavailable";
         CpuDetail = $"{t.Cpu.Name}\nCPU clock (Windows counters): {cpuClockStr} | Max Core: {Fmt(t.Cpu.MaxCoreLoadPercent, "%")} | Temp Source: {tempSource} | LHM Power: {Fmt(t.Cpu.PackagePowerWatts, " W")}";
-
-        var dgpuTempStr = t.Gpu.DiscreteWmiTempCelsius.HasValue
-            ? $"{t.Gpu.DiscreteWmiTempCelsius:F0} °C (WMI)"
-            : (t.Gpu.DiscreteTempCelsius.HasValue ? $"{t.Gpu.DiscreteTempCelsius:F0} °C (LHM)" : "Unavailable");
-        GpuPrimary = $"iGPU {Fmt(t.Gpu.IntegratedLoadPercent, "%")}  |  GPU sensor (EC/WMI) {dgpuTempStr}";
 
         var discreteStatusLine = t.Gpu.DiscreteConfigManagerErrorCode is > 0
             ? $"{GpuTelemetry.FormatDiscreteShortName(t.Gpu.DiscreteName)}: Driver Error (Code {t.Gpu.DiscreteConfigManagerErrorCode.Value})"
@@ -511,10 +552,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                         $"Conservation: {conservationText} | Cycles: {FmtInt(t.Battery.CycleCount)} | AC: {(t.Battery.PowerOnline.HasValue ? (t.Battery.PowerOnline.Value ? "On" : "Off") : "--")} | Voltage: {Fmt(t.Battery.VoltageVolts, " V")} | Rate: {Fmt(t.Battery.RateWatts, " W")}";
         RaiseConservationControlProperties();
 
-        StorageSummary = t.Storage.CompositeTempCelsius.HasValue
-            ? $"Storage ({t.Storage.Name}): {Fmt(t.Storage.CompositeTempCelsius, " °C")} | Health {Fmt(t.Storage.LifePercent, "%")} | Free {Fmt(t.Storage.FreeSpaceGb, " GB")} / {Fmt(t.Storage.TotalSpaceGb, " GB")}"
-            : "Storage: Requires elevated Service for NVMe SMART telemetry";
-
+        UpdateSensors(t);
         Capabilities.Clear();
         if (caps is not null)
         {
@@ -526,7 +564,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     private static string Fmt(double? value, string suffix) =>
-        value.HasValue ? $"{value.Value:F1}{suffix}" : $"--{suffix}";
+        value.HasValue ? $"{value.Value:F1}{suffix}" : "—";
 
     private static string FmtInt(int? value) =>
         value.HasValue ? value.Value.ToString() : "--";
@@ -571,16 +609,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsBalanceEnabled));
         OnPropertyChanged(nameof(IsPerformanceEnabled));
         OnPropertyChanged(nameof(IsPerformanceHintVisible));
-        OnPropertyChanged(nameof(QuietButtonBrush));
-        OnPropertyChanged(nameof(BalanceButtonBrush));
-        OnPropertyChanged(nameof(PerformanceButtonBrush));
     }
 
     private void RaiseConservationControlProperties()
     {
         OnPropertyChanged(nameof(IsConservationButtonsEnabled));
-        OnPropertyChanged(nameof(ConservationOnButtonBrush));
-        OnPropertyChanged(nameof(ConservationOffButtonBrush));
     }
 
     private void OnPropertyChanged(string propertyName) =>
@@ -609,20 +642,12 @@ public sealed class CapabilityRow
         Source = entry.Source;
         RawValue = entry.RawValue ?? "-";
         Notes = entry.Notes ?? string.Empty;
-        StatusBrush = entry.Status switch
-        {
-            CapabilityStatus.Supported => Brush.Parse("#15803D"),
-            CapabilityStatus.RequiresAdmin => Brush.Parse("#B45309"),
-            CapabilityStatus.NotSupported => Brush.Parse("#475569"),
-            CapabilityStatus.Error => Brush.Parse("#B91C1C"),
-            _ => Brush.Parse("#334155")
-        };
     }
 
     public string Name { get; }
     public string Category { get; }
+    public bool IsError => StatusText == "Error";
     public string StatusText { get; }
-    public IBrush StatusBrush { get; }
     public string Source { get; }
     public string RawValue { get; }
     public string Notes { get; }

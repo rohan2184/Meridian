@@ -1,6 +1,6 @@
 # Meridian · Stages 10–12 device session
 
-**Planned after the native dashboard is implemented.** The HTML preview uses sample data. Leave the Stage 7–9 scripts closed. They can write settings and do not validate the new dashboard.
+**Ready for a supervised session with the native dashboard.** The HTML preview uses sample data. Leave the Stage 7–9 scripts closed. They can write settings and do not validate the new dashboard.
 
 ## Before elevation
 

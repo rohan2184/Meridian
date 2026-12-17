@@ -4,7 +4,7 @@ The [feature inventory](PRODUCT.md) defines scope. [Stage 10](STAGE10.md) and St
 
 Stage 11 refreshes on activation and every two seconds. Responses time out after six seconds. Expired readings and late replies from before a write cannot enable controls. Event counts are advisory. The native dashboard will expose the per-channel status from the view model.
 
-Stage 12 has an [approved palette](design/COLOR_GUIDELINES.md). Open the local [HTML preview](design/dashboard.html) in a browser to compare three layouts using sample data. Native implementation follows layout approval. Use the [device session checklist](CHECKPOINT-1.md) after implementation.
+Stage 12 implements the [approved palette](design/COLOR_GUIDELINES.md) and combines the sidebar, overview cards and sensor table from the [HTML concepts](design/dashboard.html). The native UI supports three presets and custom appearance settings. The [device session](CHECKPOINT-1.md) is pending, including actual AC and battery overhead, Fn+Q, sleep and wake, and controlled writes.
 
 | Stage | Deliverable | Exit condition |
 | --- | --- | --- |
