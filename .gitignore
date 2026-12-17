@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/TestResults/
+**/logs/
+.vs/
+artifacts/
+# Local device identifiers and raw diagnostics
+docs/stages/
+/OLC_AGENT_CONTEXT.md
+*.user
+*.pfx
+.env
+.env.*

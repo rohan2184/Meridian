@@ -1,0 +1,190 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:OpenLaptopControl.Desktop"
+        x:Class="OpenLaptopControl.Desktop.MainWindow"
+        x:DataType="local:MainViewModel"
+        Title="Meridian — Lenovo LOQ 15IRX10"
+        Width="960"
+        Height="680"
+        MinWidth="800"
+        MinHeight="560"
+        Background="#0F172A">
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="20">
+    <!-- Top Header & Status Badges -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,16">
+      <StackPanel Grid.Column="0" VerticalAlignment="Center">
+        <TextBlock Text="Meridian" FontSize="22" FontWeight="Bold" Foreground="#F8FAFC" />
+        <TextBlock Text="Lenovo LOQ 15IRX10 (83JE) • Controlled SmartFan Service" FontSize="12" Foreground="#94A3B8" />
+      </StackPanel>
+
+      <Border Grid.Column="1" Background="{Binding ConnectionBrush}" CornerRadius="6" Padding="10,5" Margin="0,0,8,0" VerticalAlignment="Center">
+        <TextBlock Text="{Binding ConnectionText}" FontSize="12" FontWeight="SemiBold" Foreground="White" />
+      </Border>
+
+      <Border Grid.Column="2" Background="{Binding ElevationBrush}" CornerRadius="6" Padding="10,5" Margin="0,0,10,0" VerticalAlignment="Center">
+        <TextBlock Text="{Binding ElevationText}" FontSize="12" FontWeight="SemiBold" Foreground="White" />
+      </Border>
+
+      <TextBlock Grid.Column="3" Text="{Binding LastUpdatedText}" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" />
+    </Grid>
+
+    <!-- Main Tabs -->
+    <TabControl Grid.Row="1">
+      <TabItem Header="Dashboard">
+        <ScrollViewer>
+          <StackPanel Spacing="14" Margin="0,12,0,0">
+            <!-- Power Mode Card -->
+            <Border Background="#1E293B" CornerRadius="10" Padding="16" BorderBrush="#334155" BorderThickness="1">
+              <StackPanel Spacing="6">
+                <TextBlock Text="LENOVO POWER MODE (SMARTFAN)" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" />
+                <TextBlock Text="{Binding PowerModeTitle}" FontSize="24" FontWeight="Bold" Foreground="#F8FAFC" />
+                <TextBlock Text="{Binding PowerModeDetail}" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding FanRpmText}" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" />
+                <TextBlock Text="{Binding WindowsPowerPlanText}" FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap" />
+
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
+                  <Button Content="Quiet"
+                          IsEnabled="{Binding IsQuietEnabled}"
+                          Background="{Binding QuietButtonBrush}"
+                          Foreground="#F8FAFC"
+                          FontWeight="SemiBold"
+                          Padding="16,8"
+                          CornerRadius="6"
+                          Click="OnQuietClicked" />
+                  <Button Content="Balance"
+                          IsEnabled="{Binding IsBalanceEnabled}"
+                          Background="{Binding BalanceButtonBrush}"
+                          Foreground="#F8FAFC"
+                          FontWeight="SemiBold"
+                          Padding="16,8"
+                          CornerRadius="6"
+                          Click="OnBalanceClicked" />
+                  <Button Content="Performance"
+                          IsEnabled="{Binding IsPerformanceEnabled}"
+                          Background="{Binding PerformanceButtonBrush}"
+                          Foreground="#F8FAFC"
+                          FontWeight="SemiBold"
+                          Padding="16,8"
+                          CornerRadius="6"
+                          Click="OnPerformanceClicked" />
+                </StackPanel>
+
+                <TextBlock Text="Performance requires AC power"
+                           IsVisible="{Binding IsPerformanceHintVisible}"
+                           FontSize="11"
+                           Foreground="#F59E0B" />
+                <TextBlock Text="{Binding PowerModeFeedback}"
+                           IsVisible="{Binding HasPowerModeFeedback}"
+                           FontSize="12"
+                           Foreground="#38BDF8"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="Extreme / Custom switching deferred"
+                           FontSize="11"
+                           Foreground="#64748B" />
+              </StackPanel>
+            </Border>
+
+            <!-- Telemetry 2x2 Grid -->
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="14">
+              <!-- CPU Card -->
+              <Border Grid.Row="0" Grid.Column="0" Background="#1E293B" CornerRadius="10" Padding="16" BorderBrush="#334155" BorderThickness="1">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="CPU" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" />
+                  <TextBlock Text="{Binding CpuPrimary}" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC" />
+                  <TextBlock Text="{Binding CpuDetail}" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <!-- GPU Card -->
+              <Border Grid.Row="0" Grid.Column="1" Background="#1E293B" CornerRadius="10" Padding="16" BorderBrush="#334155" BorderThickness="1">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="GPU" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" />
+                  <TextBlock Text="{Binding GpuPrimary}" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC" />
+                  <TextBlock Text="{Binding GpuDetail}" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <!-- Memory Card -->
+              <Border Grid.Row="1" Grid.Column="0" Background="#1E293B" CornerRadius="10" Padding="16" BorderBrush="#334155" BorderThickness="1">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="MEMORY" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" />
+                  <TextBlock Text="{Binding MemoryPrimary}" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC" />
+                  <TextBlock Text="{Binding MemoryDetail}" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <!-- Battery Card -->
+              <Border Grid.Row="1" Grid.Column="1" Background="#1E293B" CornerRadius="10" Padding="16" BorderBrush="#334155" BorderThickness="1">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="BATTERY" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" />
+                  <TextBlock Text="{Binding BatteryPrimary}" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC" />
+                  <TextBlock Text="{Binding BatteryDetail}" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                  <TextBlock Text="Firmware fixed band (~75%–80%)" FontSize="11" Foreground="#94A3B8" Margin="0,4,0,0" />
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="On"
+                            IsEnabled="{Binding IsConservationButtonsEnabled}"
+                            Background="{Binding ConservationOnButtonBrush}"
+                            Foreground="#F8FAFC"
+                            FontWeight="SemiBold"
+                            Padding="16,6"
+                            CornerRadius="6"
+                            Click="OnConservationOnClicked" />
+                    <Button Content="Off"
+                            IsEnabled="{Binding IsConservationButtonsEnabled}"
+                            Background="{Binding ConservationOffButtonBrush}"
+                            Foreground="#F8FAFC"
+                            FontWeight="SemiBold"
+                            Padding="16,6"
+                            CornerRadius="6"
+                            Click="OnConservationOffClicked" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding ConservationFeedback}"
+                             IsVisible="{Binding HasConservationFeedback}"
+                             FontSize="12"
+                             Foreground="#38BDF8"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Capabilities">
+        <ScrollViewer Margin="0,12,0,0">
+          <ItemsControl ItemsSource="{Binding Capabilities}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:CapabilityRow">
+                <Border Background="#1E293B" CornerRadius="8" Padding="12" Margin="0,0,0,8" BorderBrush="#334155" BorderThickness="1">
+                  <Grid ColumnDefinitions="220,120,260,*" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="#F8FAFC" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Category}" FontSize="11" Foreground="#94A3B8" />
+                    </StackPanel>
+
+                    <Border Grid.Column="1" Background="{Binding StatusBrush}" CornerRadius="5" Padding="8,4" HorizontalAlignment="Left" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="White" />
+                    </Border>
+
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Source}" FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding RawValue}" FontSize="11" Foreground="#38BDF8" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Column="3" Text="{Binding Notes}" FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+
+    <!-- Footer -->
+    <Border Grid.Row="2" Background="#1E293B" CornerRadius="6" Padding="12,8" Margin="0,12,0,0" BorderBrush="#334155" BorderThickness="1">
+      <TextBlock Text="{Binding StorageSummary}" FontSize="12" Foreground="#CBD5E1" />
+    </Border>
+  </Grid>
+</Window>

@@ -1,0 +1,18 @@
+# Meridian roadmap
+
+The [feature inventory](PRODUCT.md) defines scope. Stages below are proposed milestones. Only Stage 9 has been reviewed here.
+
+| Stage | Deliverable | Exit condition |
+| --- | --- | --- |
+| 10 · Write safety | Central model and firmware checks, recovery after interrupted writes, caller authorization tests | Unknown devices stay read-only. Failed writes show uncertain state until a fresh read. |
+| 11 · State synchronization | Per-class event health, polling fallback, reconnect and resume handling | Dashboard converges after missed events, Fn+Q and service restart. No stale zero values. |
+| 12 · Dashboard | Power, temperatures, utilization, memory, fans, GPU and battery cards, units, keyboard access and high DPI | Test unavailable sensors, AC changes, dark and light themes, and idle overhead on AC and battery. |
+| 13 · First preview | Installation, uninstall, permissions, redacted support export and recovery guide | Clean Windows trial passes under a standard account. Security review and rollback evidence attached. |
+| 14 · Insights | Opt-in local SQLite history, thermal warnings, battery wear, diagnostics and driver guidance | Verify retention, deletion, export and offline operation. |
+| 15 · Device controls | Explore display, keyboard, graphics, fan and charge features independently | Each added control has model-specific evidence, conflict handling, read-back and restoration tests. |
+| 16 · Profiles | Named presets and rules for AC, apps and schedules | Preview, precedence, pause and manual override work under conflicting triggers. |
+| 17 · Expansion | Additional Lenovo models, vendor adapters, system and network status, localization | Each model has a public compatibility record and independent tests. |
+
+## Decisions to revisit
+
+Before Stage 13, choose an installer and signing process. Before Stage 14, agree on history retention and disk budget. Choose the next model only when a tester can provide anonymized evidence. No milestone implies automatic firmware updates or cloud collection.

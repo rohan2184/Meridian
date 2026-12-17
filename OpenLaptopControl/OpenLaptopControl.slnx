@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="OpenLaptopControl.Core/OpenLaptopControl.Core.csproj" />
+  <Project Path="OpenLaptopControl.Desktop/OpenLaptopControl.Desktop.csproj" />
+  <Project Path="OpenLaptopControl.Hardware/OpenLaptopControl.Hardware.csproj" />
+  <Project Path="OpenLaptopControl.Service/OpenLaptopControl.Service.csproj" />
+  <Project Path="OpenLaptopControl.Tests/OpenLaptopControl.Tests.csproj" />
+</Solution>
