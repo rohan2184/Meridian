@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meridian · Dashboard studies</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#090909;--card:#171717;--hover:#262626;--line:#383838;--edge:#8c8c8c;--fg:#fafafa;--sub:#bdbdbd;--active:#fff;--reverse:#000;--warn:#ffc15c;--wbg:#33230b;--err:#ff8585;--ebg:#391717}
+.light{color-scheme:light;--bg:#f5f5f5;--card:white;--hover:#e8e8e8;--line:#d9d9d9;--edge:#737373;--fg:#111;--sub:#525252;--active:#000;--reverse:#fff;--warn:#804000;--wbg:#fff3d6;--err:#a31320;--ebg:#ffecec}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button,select{background:transparent;color:inherit;padding:9px 15px;border:1px solid var(--edge);border-radius:9px;font:inherit;cursor:pointer}
+option{background:var(--card)}
+button:hover,select:hover{background:var(--hover)}
+button[aria-pressed=true]{background:var(--active);color:var(--reverse);border-color:var(--active);font-weight:600}
+:focus-visible{outline:2px solid white;box-shadow:0 0 0 5px black}
+header,.row,.group,.brand,.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{padding:15px 3vw;border-bottom:1px solid var(--line);background:var(--card)}
+header button,select{font-size:13px}
+.brand{font-size:20px;font-weight:600;letter-spacing:-.7px}
+.mark{width:26px;height:26px;border:2px solid currentColor;border-radius:50%;display:inline-grid;place-items:center;transform:rotate(32deg)}
+.mark:after{content:"";height:29px;width:7px;border:1.6px solid currentColor;border-radius:50%}
+small,.muted{color:var(--sub);font-size:13px}
+.tag{font:600 11px/1.4 "Segoe UI",sans-serif;letter-spacing:1.55px;color:var(--sub);text-transform:uppercase}
+main,footer{width:min(1190px,94%);margin:auto}
+main{padding:28px 0 18px}
+footer{border-top:1px solid var(--line);padding:14px 0 30px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,3vw,36px);letter-spacing:-1.4px;font-weight:550}
+h2{font-size:17px;font-weight:550}
+.head{margin-bottom:22px}
+.grid{display:grid;gap:15px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:17px;padding:21px;min-width:0}
+.span{grid-column:span 2}
+.stat{font-size:clamp(24px,3vw,36px);font-weight:500;letter-spacing:-1.2px;margin:9px 0 0}
+.big{font-size:clamp(40px,5vw,64px);letter-spacing:-2.6px;font-weight:450;line-height:1.15;margin:16px 0}
+.track{height:6px;border-radius:4px;background:var(--line);overflow:hidden;margin:18px 0 8px}
+.track i{display:block;height:100%;background:var(--fg);border-radius:4px}
+.actions{display:flex;gap:6px;margin-top:20px;flex-wrap:wrap}
+.actions button{flex:1;min-width:85px}
+.chart{display:block;width:100%;height:64px;margin:14px 0 6px}
+.large{height:180px}
+.summary{margin:14px 0 0;border-top:1px solid var(--line);padding-top:14px}
+.notice{background:var(--wbg);color:var(--warn);border-radius:10px;padding:12px 18px;margin-bottom:18px}
+.error{background:var(--ebg);color:var(--err)}
+.split{display:grid;grid-template-columns:198px minmax(0,1fr);gap:30px}
+.nav{align-items:stretch;flex-direction:column;border-right:1px solid var(--line);padding-right:20px;gap:5px}
+.nav button{text-align:left;border-color:transparent}
+.nav .tag{margin:12px 0}
+.nav .device{margin-top:34px}
+.ring{height:152px;width:152px;display:grid;place-items:center;margin:24px auto;border-radius:50%;background:conic-gradient(var(--fg) 78%,var(--line) 0)}
+.ring div{background:var(--card);border-radius:50%;width:132px;height:132px;display:grid;place-content:center;text-align:center}
+.stack{display:grid;gap:15px}
+.focus{display:grid;grid-template-columns:1.6fr 1fr;gap:15px}
+.item{border-bottom:1px solid var(--line);padding:14px 0}
+.item:last-child{border:0}
+.table{overflow:auto;margin-top:16px;padding:0 18px}
+table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}
+th,td{border-bottom:1px solid var(--line);padding:13px 12px}
+td:not(:first-child){font-family:Consolas,monospace}
+td .chart{width:120px;height:32px;margin:0}
+tr:last-child td{border:none}
+tbody tr:hover{background:var(--hover)}
+.dense .card{border-radius:7px}
+.dense .stat{font-size:25px}
+.dense .grid{gap:8px}
+.dense .grid .card{padding:13px 17px}
+.dense .actions{margin-top:0}
+.dense .actions button{padding:6px 10px}
+.dense .head{margin-bottom:14px}
+@media(max-width:950px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}.nav{flex-direction:row;flex-wrap:wrap;border:0;padding:0}.nav .device,.nav .tag{display:none}}
+@media(max-width:680px){.focus,.grid{grid-template-columns:1fr}.span{grid-column:auto}.card{padding:16px}.group{gap:6px}button,select{padding:8px 10px}.big{font-size:40px}main{padding-top:16px}header{gap:14px}.nav button{border-color:var(--edge)}}
+</style>
+<header>
+<div class="brand"><span class="mark"></span>Meridian <span class="tag">/ Preview</span></div>
+<div class="group" id="views" aria-label="Dashboard concepts"></div>
+<div class="group">
+<select aria-label="Preview status" id="state"><option>Normal</option><option>Warning</option><option>Error</option></select>
+<button id="theme">Light theme</button><button id="units">°C</button>
+</div>
+</header>
+<main id="screen"></main>
+<footer class="row"><small>Interactive concept · Simulated readings only · No hardware access</small><small id="description"></small></footer>
+<script>
+const $=id=>document.getElementById(id);
+const names=['A · Overview','B · Workspace','C · Monitor'];
+let page=Math.max(0,['a','b','c'].indexOf(location.hash.slice(1).toLowerCase())),mode='Balance',save=true,section='Overview',fahrenheit=false;
+const temp=n=>fahrenheit?Math.round(n*1.8+32)+' °F':n+' °C';
+const datasets=[[21,24,20,19,24,23,35,17,27,42,24,21,23,20,32,37,29,41,38,30,25,28],[9,7,8,12,9,8,10,9,11,20,13,8,11,17,13,8,10,9,8,10,11,12],[43,42,42,43,44,44,46,45,44,46,45,44,43,44,45,45,46,46,47,46,46,46],[37,40,37,38,39,42,43,46,50,47,48,43,41,45,44,42,43,44,46,48,46,46]];
+function graph(i,large=false){
+const pts=datasets[i].map((n,j)=>j*10+','+(57-n)).join(' ');
+return '<svg aria-hidden="true" class="chart '+(large?'large':'')+'" viewBox="0 0 210 60" preserveAspectRatio="none"><path d="M0 10H210M0 30H210M0 50H210" stroke="var(--line)" vector-effect="non-scaling-stroke"/><polygon points="0,60 '+pts+' 210,60" fill="currentColor" opacity=".06"/><polyline points="'+pts+'" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'}
+const label=t=>'<div class="tag">'+t+'</div>';
+const card=(content,c='')=>'<section class="card '+c+'">'+content+'</section>';
+const pair=(a,b)=>'<div class="row item"><span class="muted">'+a+'</span><strong>'+b+'</strong></div>';
+const button=(action,name,active)=>'<button data-action="'+action+'" aria-pressed="'+active+'">'+name+'</button>';
+const actions=()=>'<div class="actions">'+['Quiet','Balance','Performance'].map(x=>button('mode:'+x,x,x===mode)).join('')+'</div>';
+const conservation=()=>button('toggle','Conservation '+(save?'on':'off'),save);
+const bar=n=>'<div class="track"><i style="width:'+n+'%"></i></div>';
+const metric=(title,value,detail,i)=>card(label(title)+'<div class="stat">'+value+'</div><small>'+detail+'</small>'+graph(i));
+function heading(title){return '<div class="row head"><div>'+label('Lenovo LOQ 15IRX10 / 83JE')+'<h1>'+title+'</h1></div><div><b>'+['Connected','Reconnecting','Disconnected'][$('state').selectedIndex]+'</b><br><small>Sample at 14:32:06</small></div></div>'}
+function power(){return card(label('Power profile')+'<div class="big">'+mode+'</div><small>AC connected · Windows Balanced</small>'+actions(),'span')}
+function battery(){return card('<div class="row">'+label('Battery')+conservation()+'</div><div class="big">78%</div>'+bar(78)+'<div class="row"><small>Plugged in</small><small>Health 96% · 84 cycles</small></div>','span')}
+function overview(){return heading('System overview')+'<div class="grid">'+power()+battery()+metric('CPU · 28% load',temp(52),'Intel Core i7-13700HX',0)+metric('GPU · 12% load',temp(46),'GeForce RTX 5050',1)+metric('Memory · 46%','7.4 GB','16 GB installed',2)+metric('Cooling','2,180 RPM','GPU fan 1,940 RPM',3)+card(label('Storage')+bar(61)+'<small>NVMe · 199 GB free of 512 GB · '+temp(39)+'</small>','span')+card(label('Sensor events')+'<p style="margin:10px 0">Thermal · 2 received</p><small>Smart Fan and Charge listening · Polling every 2 s</small>','span')+'</div>'}
+function workspace(){
+const tabs=['Overview','Power','Battery','Sensors'];
+let body=heading(section);
+if(section==='Overview')body+='<div class="focus">'+card('<div class="row">'+label('Processor load')+'<small>Last 60 seconds</small></div><div class="big">28%</div>'+graph(0,true)+'<div class="row"><small>Intel Core i7-13700HX</small><b>'+temp(52)+'</b></div>')+card(label('Battery')+'<div class="ring"><div><h1>78%</h1><small>AC power</small></div></div><div style="text-align:center">'+conservation()+'</div>'+pair('Health','96%'))+'</div><div class="focus summary">'+power().replace('span"','"')+card(label('At a glance')+pair('Graphics','12% · '+temp(46))+pair('Memory','7.4 / 16 GB')+pair('Fans','2,180 / 1,940 RPM')+pair('Storage','199 GB free'))+'</div>';
+if(section==='Power')body+=power()+pair('CPU fan','2,180 RPM')+pair('GPU fan','1,940 RPM')+pair('Power plan','Windows Balanced');
+if(section==='Battery')body+=battery()+pair('Power source','AC')+pair('Full charge capacity','57.6 Wh')+pair('Design capacity','60 Wh');
+if(section==='Sensors')body+=table();
+return '<div class="split"><nav class="nav">'+label('Device')+tabs.map(t=>button('tab:'+t,t,section===t)).join('')+'<div class="device"><small>LOQ 15IRX10<br>BIOS R3CN44WW</small></div></nav><div>'+body+'</div></div>'}
+function table(){
+const rows=[['CPU package',temp(52),temp(42),temp(69),'WMI',0],['GPU core',temp(46),temp(39),temp(57),'WMI',1],['Physical memory','46%','42%','47%','Windows',2],['CPU fan','2,180 RPM','1,780','2,420','Lenovo',3],['GPU fan','1,940 RPM','1,520','2,100','Lenovo',1],['NVMe',temp(39),temp(36),temp(41),'SMART',2]];
+return '<div class="card table"><table><thead><tr>'+['Sensor','Current','Min','Max','Source','Last 60 s'].map(x=>'<th class="tag">'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.slice(0,5).map(x=>'<td>'+x+'</td>').join('')+'<td>'+graph(r[5])+'</td></tr>').join('')+'</tbody></table></div>'}
+function monitor(){return heading('Live monitor')+'<div class="row head">'+actions()+conservation()+'</div><div class="grid">'+[['CPU load','28%'],['GPU load','12%'],['AC power','78%'],['Storage free','199 GB']].map(([a,b])=>card(label(a)+'<div class="stat">'+b+'</div>')).join('')+'</div>'+table()+'<div class="row summary"><small>Thermal: 2 events · Smart Fan: listening · Charge: listening</small><small>2 s polling</small></div>'}
+function draw(){
+const status=$('state').selectedIndex;
+$('views').innerHTML=names.map((x,i)=>button('page:'+i,x,page===i)).join('');
+$('screen').className=page===2?'dense':'';
+$('screen').innerHTML=(status===1?'<div class="notice">⚠ Sample expired. Refreshing readings. Controls paused.</div>':status===2?'<div class="notice error">× Connection lost. Start the Meridian service to reconnect.</div>':'')+(status?heading('Waiting for readings')+card(label('Device offline')+'<h1>—</h1><p>Live metrics and controls will return after a fresh reading.</p>'):[overview,workspace,monitor][page]());
+$('description').textContent=['A / All essentials on one screen','B / Focus on one system at a time','C / Compare sensors side by side'][page];
+$('units').textContent=fahrenheit?'°F':'°C';
+}
+document.addEventListener('click',e=>{
+const a=e.target.dataset.action;
+if(!a)return;
+const [key,v]=a.split(':');
+if(key==='page'){page=Number(v);location.hash='abc'[page];section='Overview'}
+if(key==='tab')section=v;
+if(key==='mode')mode=v;
+if(key==='toggle')save=!save;
+draw();document.querySelector('[data-action="'+a+'"]')?.focus()
+});
+$('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('light')?'Dark theme':'Light theme'};
+$('units').onclick=()=>{fahrenheit=!fahrenheit;draw()};
+$('state').onchange=draw;
+draw();
+</script>
+</html>

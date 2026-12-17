@@ -1,6 +1,10 @@
 # Meridian roadmap
 
-The [feature inventory](PRODUCT.md) defines scope. [Stage 10](STAGE10.md) is implemented on a review branch. Security approval remains pending.
+The [feature inventory](PRODUCT.md) defines scope. [Stage 10](STAGE10.md) and Stage 11 share a review branch. Security approval remains pending.
+
+Stage 11 refreshes on activation and every two seconds. Responses time out after six seconds. Expired readings and late replies from before a write cannot enable controls. Event counts are advisory. The native dashboard will expose the per-channel status from the view model.
+
+Stage 12 has an [approved palette](design/COLOR_GUIDELINES.md). Open the local [HTML preview](design/dashboard.html) in a browser to compare three layouts using sample data. Native implementation follows layout approval. Use the [device session checklist](CHECKPOINT-1.md) after implementation.
 
 | Stage | Deliverable | Exit condition |
 | --- | --- | --- |
